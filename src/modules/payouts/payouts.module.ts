@@ -8,6 +8,7 @@ import { WalletLedgerEntry, WalletLedgerSchema } from './wallet-ledger.schema';
 import { User, UserSchema } from '../users/user.schema';
 import { AdminPayoutsController, PayoutsController } from './payouts.controller';
 import { WhatsappModule } from '../whatsapp/whatsapp.module';
+import { PaymentsModule } from '../payments/payments.module';
 import { PayoutsService } from './payouts.service';
 @Module({
   imports: [MongooseModule.forFeature([

@@ -34,4 +34,6 @@ export class AdminPayoutsController {
   constructor(private readonly payouts: PayoutsService) {}
   @Get() list() { return this.payouts.adminList(); }
   @Patch(':id') update(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string, @Body() dto: UpdateWithdrawalDto) { return this.payouts.adminUpdate(user.id, id, dto.status, dto.adminNote, dto.reference); }
+  @Post(':id/paystack') paystack(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) { return this.payouts.payWithPaystack(user.id, id); }
+  @Post(':id/verify') verify(@Param('id') id: string) { return this.payouts.verifyAutomated(id); }
 }
