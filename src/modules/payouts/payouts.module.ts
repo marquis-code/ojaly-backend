@@ -11,7 +11,7 @@ import { WhatsappModule } from '../whatsapp/whatsapp.module';
 import { PaymentsModule } from '../payments/payments.module';
 import { PayoutsService } from './payouts.service';
 @Module({
-  imports: [MongooseModule.forFeature([
+  imports: [WhatsappModule, PaymentsModule, MongooseModule.forFeature([
     { name: Business.name, schema: BusinessSchema },
     { name: Booking.name, schema: BookingSchema },
     { name: WaitlistEntry.name, schema: WaitlistSchema },
