@@ -23,6 +23,7 @@ import { DebtsService } from '../debts/debts.service';
 import { ReceiptsService } from '../receipts/receipts.service';
 import { WaitlistService } from '../waitlist/waitlist.service';
 import { WaitlistEntry, WaitlistDocument } from '../waitlist/waitlist.schema';
+import { WalletLedgerEntry, WalletLedgerDocument } from '../payouts/wallet-ledger.schema';
 import { WhatsappClientService } from '../whatsapp/whatsapp-client.service';
 import { formatNaira } from '../../common/utils/money';
 import { AvailabilityService } from './availability.service';
@@ -82,6 +83,7 @@ export class BookingsService implements OnModuleInit {
     @InjectModel(Counter.name) private readonly counters: Model<CounterDocument>,
     @InjectModel(Debt.name) private readonly debtModel: Model<DebtDocument>,
     @InjectModel(WaitlistEntry.name) private readonly waitlistModel: Model<WaitlistDocument>,
+    @InjectModel(WalletLedgerEntry.name) private readonly walletLedger: Model<WalletLedgerDocument>,
     @InjectConnection() private readonly connection: Connection,
     private readonly availability: AvailabilityService,
     private readonly debts: DebtsService,
@@ -1364,6 +1366,20 @@ ${this.config.get('appUrl')}/booking/${booking.publicToken}`;
     }
     for (const worker of booking.workerBreakdown || []) {
       await this.providers.updateOne({ _id: worker.providerId, businessId }, { $inc: { earningsKobo: worker.amountKobo || 0 } }).exec().catch(() => undefined);
+    }
+    const alreadyCredited = await this.walletLedger.exists({ businessId, reference: booking._id.toString(), type: 'booking_earning' });
+    if (!alreadyCredited) {
+      await this.walletLedger.create({
+        businessId, type: 'booking_earning', direction: 'credit', amountKobo: booking.providerNetKobo || 0,
+        description: `Completed booking ${booking.bookingNumber} · ${booking.serviceName}`,
+        reference: booking._id.toString(), balanceAfterKobo: 0,
+      }).catch(() => undefined);
+    }
+    if (booking.customerPhone) {
+      await this.whatsapp.sendTextDirect(
+        businessId, booking.customerPhone,
+        `✅ Service completed · ${booking.serviceName}\n\nThank you for using Ojaly. We hope everything went well!\n\nWe would love your feedback — your review helps the team improve.`,
+      ).catch(() => undefined);
     }
     const businessForReview = await this.businesses.findById(businessId).lean().exec();
     if (businessForReview) await this.sendReviewRequest(booking, businessForReview as unknown as BusinessDocument).catch(() => undefined);

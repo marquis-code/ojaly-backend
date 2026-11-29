@@ -277,6 +277,12 @@ export class Booking {
   reminderSentAt: Date | null;
 
   @Prop({ type: Date, default: null })
+  completionReminderSentAt: Date | null;
+
+  @Prop({ type: Date, default: null })
+  completionEscalationSentAt: Date | null;
+
+  @Prop({ type: Date, default: null })
   confirmationSentAt: Date | null;
 
   @Prop({ type: String, default: null })

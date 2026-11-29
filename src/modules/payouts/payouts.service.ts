@@ -4,6 +4,9 @@ import { Model } from 'mongoose';
 import { Business, BusinessDocument } from '../businesses/business.schema';
 import { Booking, BookingDocument } from '../bookings/booking.schema';
 import { WaitlistEntry, WaitlistDocument } from '../waitlist/waitlist.schema';
+import { WalletLedgerEntry, WalletLedgerDocument } from './wallet-ledger.schema';
+import { User, UserDocument } from '../users/user.schema';
+import { WhatsappClientService } from '../whatsapp/whatsapp-client.service';
 import { WithdrawalRequest, WithdrawalDocument } from './withdrawal.schema';
 
 @Injectable()
@@ -13,6 +16,9 @@ export class PayoutsService {
     @InjectModel(Booking.name) private readonly bookings: Model<BookingDocument>,
     @InjectModel(WithdrawalRequest.name) private readonly withdrawals: Model<WithdrawalDocument>,
     @InjectModel(WaitlistEntry.name) private readonly waitlists: Model<WaitlistDocument>,
+    @InjectModel(WalletLedgerEntry.name) private readonly ledger: Model<WalletLedgerDocument>,
+    @InjectModel(User.name) private readonly users: Model<UserDocument>,
+    private readonly whatsapp: WhatsappClientService,
   ) {}
 
   async summary(businessId: string) {
@@ -34,6 +40,7 @@ export class PayoutsService {
       waitlistKobo,
       waitlistCount: paidWaitlist.length,
       settlementAccount: account,
+      ledger: await this.ledger.find({ businessId }).sort({ createdAt: -1 }).limit(100).lean().exec(),
       requests: requests.map((request) => this.view(request)),
     };
   }
@@ -49,6 +56,20 @@ export class PayoutsService {
       accountNumber: account.accountNumber, accountName: account.accountName,
       note: note.slice(0, 500), requestedBy: userId,
     });
+    await this.ledger.create({
+      businessId, type: 'withdrawal_hold', direction: 'debit', amountKobo,
+      description: `Withdrawal request · ${account.bankName} •••• ${account.accountNumber.slice(-4)}`,
+      reference: String(request._id), balanceAfterKobo: Math.max(0, data.availableKobo - amountKobo),
+    }).catch(() => undefined);
+    const business = await this.businesses.findById(businessId).select('name whatsappNumber publicPhone').lean().exec();
+    const vendorPhone = business?.whatsappNumber || business?.publicPhone;
+    if (vendorPhone) {
+      await this.whatsapp.sendTextDirect(businessId, vendorPhone, `💸 Withdrawal request received\n\nWe received your ${this.money(amountKobo)} withdrawal request.\nBank: ${account.bankName}\nAccount: •••• ${account.accountNumber.slice(-4)}\n\nOjaly admin will review it shortly. You will get another message when it is paid.`).catch(() => undefined);
+    }
+    const adminPhone = await this.adminPhone();
+    if (adminPhone) {
+      await this.whatsapp.sendTextDirect(businessId, adminPhone, `🔔 Withdrawal approval needed\n\n${business?.name || 'A vendor'} requested ${this.money(amountKobo)}.\nBank: ${account.bankName}\nAccount: ${account.accountName} · ${account.accountNumber}\nNote: ${note || 'None'}\n\nReview in Ojaly admin → Vendor withdrawals.`).catch(() => undefined);
+    }
     return this.view(request);
   }
 
@@ -65,7 +86,36 @@ export class PayoutsService {
       { new: true },
     ).lean().exec();
     if (!request) throw new NotFoundException('Withdrawal request not found.');
+    await this.ledger.create({
+      businessId: request.businessId,
+      type: status === 'paid' ? 'withdrawal_paid' : status === 'rejected' ? 'withdrawal_reversed' : 'withdrawal_approved',
+      direction: status === 'rejected' ? 'credit' : 'debit',
+      amountKobo: request.amountKobo,
+      description: status === 'paid' ? `Withdrawal paid · ${request.bankName} •••• ${request.accountNumber.slice(-4)}` : status === 'rejected' ? 'Withdrawal rejected — funds returned to available balance' : 'Withdrawal approved — awaiting transfer',
+      reference: String(request._id), balanceAfterKobo: 0,
+    }).catch(() => undefined);
+    const business = await this.businesses.findById(request.businessId).select('name whatsappNumber publicPhone').lean().exec();
+    const vendorPhone = business?.whatsappNumber || business?.publicPhone;
+    if (vendorPhone) {
+      const message = status === 'paid'
+        ? `✅ Withdrawal paid\n\n${this.money(request.amountKobo)} has been sent to your ${request.bankName} account ending ${request.accountNumber.slice(-4)}.${reference ? `\nReference: ${reference}` : ''}\n\nThank you for using Ojaly.`
+        : status === 'approved'
+          ? `✅ Withdrawal approved\n\nYour ${this.money(request.amountKobo)} withdrawal has been approved. We will notify you once the transfer is complete.`
+          : `⚠️ Withdrawal rejected\n\nYour ${this.money(request.amountKobo)} request could not be processed. ${adminNote || ''}`;
+      await this.whatsapp.sendTextDirect(request.businessId, vendorPhone, message).catch(() => undefined);
+    }
+    const adminPhone = await this.adminPhone();
+    if (adminPhone && status === 'paid') {
+      await this.whatsapp.sendTextDirect(request.businessId, adminPhone, `✅ Vendor payout completed\n\n${business?.name || 'Vendor'} · ${this.money(request.amountKobo)}${reference ? ` · Ref: ${reference}` : ''}`).catch(() => undefined);
+    }
     return this.view(request);
+  }
+
+  private money(kobo: number) { return new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', maximumFractionDigits: 0 }).format((kobo || 0) / 100); }
+
+  private async adminPhone(): Promise<string | null> {
+    const admin = await this.users.findOne({ platformRole: 'super_admin', phone: { $nin: [null, ''] } }).select('phone').lean().exec();
+    return admin?.phone || null;
   }
 
   private view(request: WithdrawalRequest & { _id: unknown }) {
