@@ -231,10 +231,11 @@ export class ReportsService {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
       const ink = '#06231A'; const orange = '#FF5A1F'; const cream = '#F4F1E8'; const muted = '#5F6B64'; const card = '#FFFFFF';
+      const money = (value: number) => formatNaira(value || 0).replace('₦', 'NGN ');
       const W = doc.page.width; const H = doc.page.height;
       doc.rect(0, 0, W, H).fill(cream);
       doc.roundedRect(22, 22, W - 44, H - 44, 16).lineWidth(2).strokeColor(ink).stroke();
-      doc.circle(W - 120, 78, 96).fill('#E8D26A');
+      doc.circle(W - 95, 65, 68).fill('#E8D26A');
       doc.fillColor(orange).roundedRect(39, 39, 13, 13, 3).fill();
       doc.fillColor(ink).font('Helvetica-Bold').fontSize(18).text('ojaly', 58, 36);
       doc.fillColor(muted).font('Helvetica').fontSize(7.5).text('OJALY BUSINESS REPORT', 39, 65, { characterSpacing: 1.2 });
@@ -242,8 +243,8 @@ export class ReportsService {
       doc.fillColor(muted).font('Helvetica').fontSize(10).text(`${data.range.label}  ·  ${data.range.human}`, 39, 130);
       const summary = data.summary;
       const metrics = [
-        ['REVENUE', formatNaira(summary.revenueKobo)],
-        ['REAL PROFIT', formatNaira(summary.profitKobo)],
+        ['REVENUE', money(summary.revenueKobo)],
+        ['REAL PROFIT', money(summary.profitKobo)],
         ['SALES', String(summary.salesCount)],
         ['MARGIN', `${summary.profitMargin}%`],
       ];
@@ -257,15 +258,27 @@ export class ReportsService {
       doc.roundedRect(39, 267, W - 240, 92, 10).fill(card);
       doc.fillColor(muted).font('Helvetica-Bold').fontSize(7).text('BEST SELLER', 53, 282, { characterSpacing: 0.7 });
       doc.fillColor(ink).font('Helvetica-Bold').fontSize(14).text(best?.name || 'No sale in this period', 53, 301, { width: W - 290, ellipsis: true });
-      if (best) doc.fillColor(muted).font('Helvetica').fontSize(9).text(`${best.quantity} sold  ·  ${formatNaira(best.revenueKobo)}`, 53, 324);
+      if (best) doc.fillColor(muted).font('Helvetica').fontSize(9).text(`${best.quantity} sold  ·  ${money(best.revenueKobo)}`, 53, 324);
       doc.roundedRect(W - 186, 267, 147, 92, 10).fill('#E8D26A');
       doc.fillColor(muted).font('Helvetica-Bold').fontSize(7).text('MONEY OWED', W - 172, 282, { characterSpacing: 0.7 });
-      doc.fillColor(ink).font('Helvetica-Bold').fontSize(18).text(formatNaira(data.debts?.outstandingKobo || 0), W - 172, 303, { width: 118 });
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(18).text(money(data.debts?.outstandingKobo || 0), W - 172, 303, { width: 118 });
       doc.fillColor(muted).font('Helvetica').fontSize(8).text(`${data.debts?.count || 0} customers`, W - 172, 330);
-      doc.moveTo(39, 385).lineTo(W - 39, 385).lineWidth(0.7).strokeColor('#D8D0BF').stroke();
-      doc.fillColor(muted).font('Helvetica').fontSize(8).text(`${business.name}  ·  ${data.range.label}`, 39, 400);
-      doc.text('Powered by Ojaly  ·  ojaly.org', 39, 400, { width: W - 78, align: 'right' });
-      doc.fillColor('#A8C0B4').font('Helvetica').fontSize(7).text(`Generated ${new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}  ·  Confidential business report`, 39, 424);
+      doc.moveTo(39, 380).lineTo(W - 39, 380).lineWidth(0.7).strokeColor('#D8D0BF').stroke();
+      doc.fillColor(muted).font('Helvetica-Bold').fontSize(7).text('TOP SERVICES', 39, 397, { characterSpacing: 0.7 });
+      const topServices = (data.bestSellers || []).slice(0, 4);
+      let rowY = 417;
+      topServices.forEach((item: any) => {
+        doc.fillColor(ink).font('Helvetica').fontSize(9).text(item.name, 39, rowY, { width: 420, ellipsis: true });
+        doc.fillColor(muted).font('Helvetica').fontSize(8).text(`${item.quantity} sold`, 470, rowY, { width: 80, align: 'right' });
+        doc.fillColor(ink).font('Helvetica-Bold').fontSize(9).text(money(item.revenueKobo), 555, rowY, { width: 120, align: 'right' });
+        rowY += 20;
+      });
+      if (!topServices.length) doc.fillColor(muted).font('Helvetica').fontSize(9).text('No completed sales in this period.', 39, 417);
+      doc.fillColor(muted).font('Helvetica').fontSize(7.5).text(`${summary.salesCount} completed sales  ·  Average sale ${summary.salesCount ? money(Math.round(summary.revenueKobo / summary.salesCount)) : 'NGN 0'}  ·  Paid sales recorded in Ojaly, net of recorded expenses.`, 39, 505, { width: W - 78 });
+      doc.moveTo(39, 528).lineTo(W - 39, 528).lineWidth(0.7).strokeColor('#D8D0BF').stroke();
+      doc.fillColor(muted).font('Helvetica').fontSize(8).text(`${business.name}  ·  ${data.range.label}`, 39, 538);
+      doc.text('Powered by Ojaly  ·  ojaly.org', 39, 538, { width: W - 78, align: 'right' });
+      doc.fillColor('#A8C0B4').font('Helvetica').fontSize(7).text(`Generated ${new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}  ·  Confidential business report`, 39, 555);
       doc.end();
     });
   }
