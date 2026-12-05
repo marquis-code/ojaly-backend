@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { IsOptional, IsString, MaxLength } from 'class-validator';
 import { CurrentBusiness } from '../../common/decorators/auth.decorators';
 import { SkipTenant } from '../../common/decorators/skip-tenant.decorator';
+import { Public } from '../../common/decorators/public.decorator';
 import { CrewService } from './crew.service';
 
 class CheckinDto {
@@ -12,6 +13,7 @@ class CheckinDto {
 }
 
 @ApiTags('Crew portal')
+@Public()
 @SkipTenant()
 @Controller('crew')
 export class PublicCrewController {
