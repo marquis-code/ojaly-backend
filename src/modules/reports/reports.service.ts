@@ -314,7 +314,6 @@ export class ReportsService {
         doc.fillColor(muted).font('Helvetica').fontSize(8).text(String(label), margin, y + 4, { width: 75 });
         doc.roundedRect(margin + 82, y, Math.max(8, (Number(value) / maxFunnel) * 310), 18, 5).fill(color as string);
         doc.fillColor(ink).font('Helvetica-Bold').fontSize(8).text(String(value), margin + 400, y + 4);
-        if (i < 2) doc.fillColor(muted).font('Helvetica').fontSize(7).text('→', margin + 82 + Math.max(8, (Number(value) / maxFunnel) * 310) + 8, y + 5);
       });
       doc.fillColor(muted).font('Helvetica').fontSize(7.5).text(`${traffic.conversionPercent}% of unique visitors became a storefront booking.`, margin, 405);
 
@@ -322,10 +321,10 @@ export class ReportsService {
       doc.fillColor(ink).font('Helvetica-Bold').fontSize(9).text('Top traffic sources', margin, 440);
       let sy = 460;
       traffic.sources.slice(0, 4).forEach((source) => {
-        doc.fillColor(ink).font('Helvetica').fontSize(7.5).text(text(source.key), margin, sy, { width: 170, ellipsis: true });
-        doc.roundedRect(margin + 180, sy + 1, 100, 6, 3).fill('#EDE7DA');
-        doc.roundedRect(margin + 180, sy + 1, Math.max(3, (source.visits / Math.max(1, traffic.pageViews)) * 100), 6, 3).fill(orange);
-        doc.fillColor(muted).font('Helvetica').fontSize(7).text(`${source.visitors} visitors`, margin + 290, sy, { width: 80 });
+        doc.fillColor(ink).font('Helvetica').fontSize(7.5).text(text(source.key), margin, sy, { width: 88, ellipsis: true });
+        doc.roundedRect(margin + 94, sy + 1, 62, 6, 3).fill('#EDE7DA');
+        doc.roundedRect(margin + 94, sy + 1, Math.max(3, (source.visits / Math.max(1, traffic.pageViews)) * 62), 6, 3).fill(orange);
+        doc.fillColor(muted).font('Helvetica').fontSize(7).text(`${source.visitors}`, margin + 162, sy, { width: 30 });
         sy += 18;
       });
       if (!traffic.sources.length) doc.fillColor(muted).font('Helvetica').fontSize(7.5).text('No traffic sources recorded yet.', margin, sy);
