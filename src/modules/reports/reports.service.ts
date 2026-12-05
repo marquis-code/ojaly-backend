@@ -247,11 +247,11 @@ export class ReportsService {
         rowY += 22;
       });
       if (!services.length) doc.fillColor(muted).font('Helvetica').fontSize(8.5).text('No service sales recorded in this period.', margin, rowY);
-      doc.fillColor(muted).font('Helvetica').fontSize(6.8).text('Revenue is recognized from completed sales recorded in Ojaly. NGN amounts exclude no recorded expense unless stated.', margin, 760, { width: contentW });
-      doc.moveTo(margin, 778).lineTo(W - margin, 778).lineWidth(0.7).strokeColor(line).stroke();
-      doc.fillColor(muted).font('Helvetica').fontSize(6.5).text(`${data.business.name}  ·  ${data.rangeLabel}`, margin, 786);
-      doc.text('Powered by Ojaly  ·  ojaly.org', margin, 786, { width: contentW, align: 'right' });
-      doc.fillColor('#A8C0B4').font('Helvetica').fontSize(6).text('01 / 02', margin, 798, { width: contentW, align: 'right' });
+      doc.fillColor(muted).font('Helvetica').fontSize(6.8).text('Revenue is recognized from completed sales recorded in Ojaly. NGN amounts exclude no recorded expense unless stated.', margin, 735, { width: contentW });
+      doc.moveTo(margin, 750).lineTo(W - margin, 750).lineWidth(0.7).strokeColor(line).stroke();
+      doc.fillColor(muted).font('Helvetica').fontSize(6.5).text(`${data.business.name}  ·  ${data.rangeLabel}`, margin, 760);
+      doc.text('Powered by Ojaly  ·  ojaly.org', margin, 760, { width: contentW, align: 'right' });
+      doc.fillColor('#A8C0B4').font('Helvetica').fontSize(6).text('01 / 02', margin, 772, { width: contentW, align: 'right' });
 
       // PAGE 2 — sales ledger and operating detail
       doc.addPage();
@@ -305,9 +305,9 @@ export class ReportsService {
         iy += 17;
       });
 
-      doc.moveTo(margin, 790).lineTo(W - margin, 790).lineWidth(0.7).strokeColor(line).stroke();
-      doc.fillColor(muted).font('Helvetica').fontSize(6.5).text('Prepared by Ojaly. Confidential business report.', margin, 800);
-      doc.text('02 / 02', W - margin - 40, 800, { width: 40, align: 'right' });
+      doc.moveTo(margin, 750).lineTo(W - margin, 750).lineWidth(0.7).strokeColor(line).stroke();
+      doc.fillColor(muted).font('Helvetica').fontSize(6.5).text('Prepared by Ojaly. Confidential business report.', margin, 760);
+      doc.text('02 / 02', W - margin - 40, 760, { width: 40, align: 'right' });
       doc.end();
     });
   }
