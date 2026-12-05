@@ -104,7 +104,7 @@ export class Sale {
   @Prop({ type: String, default: null })
   receiptId: string | null;
 
-  @Prop({ type: String, default: null, unique: true, sparse: true, index: true })
+  @Prop({ type: String, default: null, index: true })
   chatToken: string | null;
 
   @Prop({ type: String, default: '' })
@@ -128,4 +128,5 @@ SaleSchema.index({ businessId: 1, soldAt: -1 });
 SaleSchema.index({ businessId: 1, paymentStatus: 1 });
 SaleSchema.index({ businessId: 1, customerId: 1, soldAt: -1 });
 SaleSchema.index({ businessId: 1, saleNumber: 1 }, { unique: true });
+SaleSchema.index({ chatToken: 1 }, { unique: true, partialFilterExpression: { chatToken: { $type: 'string' } } });
 SaleSchema.index({ businessId: 1, 'items.productId': 1 });
