@@ -83,6 +83,15 @@ export class CrewService {
   async setStatus(businessId: string, id: string, status: 'approved' | 'rejected') {
     const checkin = await this.checkins.findOneAndUpdate({ _id: id, businessId }, { $set: { status } }, { new: true }).lean().exec();
     if (!checkin) throw new NotFoundException('Crew check-in not found.');
+    if (status === 'approved') {
+      const booking = await this.bookings.findOne({ _id: checkin.bookingId, businessId }).select('providerId workerIds workerCount status').lean().exec();
+      if (booking && !['completed', 'cancelled', 'no_show'].includes(booking.status)) {
+        await this.bookings.updateOne({ _id: booking._id, businessId }, { $set: {
+          workerCount: checkin.partnerProviderId ? 2 : 1,
+          workerIds: [checkin.providerId, ...(checkin.partnerProviderId ? [checkin.partnerProviderId] : [])],
+        } }).exec();
+      }
+    }
     return checkin;
   }
 }
