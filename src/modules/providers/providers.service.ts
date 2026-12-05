@@ -8,6 +8,7 @@ import { User, UserDocument } from '../users/user.schema';
 import { Booking, BookingDocument } from '../bookings/booking.schema';
 import { Provider, ProviderDocument, ProviderDay } from './provider.schema';
 import { CreateProviderDto, UpdateProviderDto } from './provider.dto';
+import { randomToken } from '../../common/utils/tokens';
 
 @Injectable()
 export class ProvidersService {
@@ -97,6 +98,7 @@ export class ProvidersService {
     if (dto.bankCode !== undefined) provider.bankCode = dto.bankCode || null;
     if (dto.accountNumber !== undefined) provider.accountNumber = dto.accountNumber || null;
     if (dto.accountName !== undefined) provider.accountName = dto.accountName || null;
+    if (!provider.crewToken) provider.crewToken = randomToken(18);
     if (dto.bankCode !== undefined || dto.accountNumber !== undefined) provider.paystackRecipientCode = null;
     await provider.save();
     return this.view(provider);
@@ -185,6 +187,7 @@ export class ProvidersService {
       hasBankDetails: Boolean(provider.bankCode && provider.accountNumber),
       earningsKobo: provider.earningsKobo || 0,
       paidEarningsKobo: provider.paidEarningsKobo || 0,
+      crewToken: provider.crewToken || null,
     };
   }
 }

@@ -37,6 +37,7 @@ import { PromotionsModule } from './modules/promotions/promotions.module';
 import { SupportModule } from './modules/support/support.module';
 import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { PayoutsModule } from './modules/payouts/payouts.module';
+import { CrewModule } from './modules/crew/crew.module';
 import { StorefrontChatModule } from './modules/storefront-chat/storefront-chat.module';
 import { StockModule } from './modules/stock/stock.module';
 import { OrdersModule } from './modules/orders/orders.module';
@@ -115,6 +116,7 @@ import { JwtModule } from '@nestjs/jwt';
     SupportModule,
     AnalyticsModule,
     PayoutsModule,
+    CrewModule,
     StorefrontChatModule,
     StockModule,
     CustomersModule,

@@ -129,6 +129,9 @@ export class Provider {
   @Prop({ type: Number, default: 0 })
   paidEarningsKobo: number;
 
+  @Prop({ type: String, default: null, index: true })
+  crewToken: string | null;
+
 }
 
 export const ProviderSchema = SchemaFactory.createForClass(Provider);
