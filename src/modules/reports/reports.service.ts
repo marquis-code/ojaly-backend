@@ -8,6 +8,8 @@ import { Product, ProductDocument } from '../products/product.schema';
 import { Debt, DebtDocument } from '../debts/debt.schema';
 import { Customer, CustomerDocument } from '../customers/customer.schema';
 import { Business, BusinessDocument } from '../businesses/business.schema';
+import { StorefrontVisit, StorefrontVisitDocument } from '../analytics/storefront-visit.schema';
+import { Booking, BookingDocument } from '../bookings/booking.schema';
 import { PlansService } from '../plans/plans.service';
 import { resolveDateRange, humanRangeLabel, DateRangePreset } from '../../common/utils/dates';
 import { formatNaira, percentChange } from '../../common/utils/money';
@@ -32,6 +34,8 @@ export class ReportsService {
     @InjectModel(Debt.name) private readonly debts: Model<DebtDocument>,
     @InjectModel(Customer.name) private readonly customers: Model<CustomerDocument>,
     @InjectModel(Business.name) private readonly businesses: Model<BusinessDocument>,
+    @InjectModel(StorefrontVisit.name) private readonly visits: Model<StorefrontVisitDocument>,
+    @InjectModel(Booking.name) private readonly bookingsModel: Model<BookingDocument>,
     private readonly plans: PlansService,
   ) {}
 
@@ -159,155 +163,236 @@ export class ReportsService {
       doc.on('end', () => resolve(Buffer.concat(chunks)));
       doc.on('error', reject);
       const W = doc.page.width;
-      const ink = '#06231A'; const deep = '#0B3D2E'; const orange = '#FF5A1F';
-      const cream = '#FBF7EF'; const muted = '#5F6B64'; const line = '#E2DDD2'; const green = '#0B8A5A';
+      const ink = '#06231A'; const deep = '#0B3D2E'; const orange = '#FF5A1F'; const green = '#0B8A5A';
+      const cream = '#FBF7EF'; const muted = '#5F6B64'; const line = '#E2DDD2'; const soft = '#F4F1E8';
+      const margin = 40; const contentW = W - margin * 2;
       const money = (value: number) => formatNaira(value || 0).replace('₦', 'NGN ');
       const summary = data.summary;
-      const margin = 40; const contentW = W - margin * 2;
+      const traffic = data.traffic;
+      const avgSale = summary.salesCount ? Math.round(summary.revenueKobo / summary.salesCount) : 0;
+      const days = new Map<string, number>();
+      for (const sale of data.sales) {
+        const key = new Date(sale.soldAt).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+        days.set(key, (days.get(key) || 0) + (sale.totalKobo || 0));
+      }
+      const bestDay = [...days.entries()].sort((a, b) => b[1] - a[1])[0];
+      const topService = data.bestSellers[0];
+      const topShare = topService && summary.revenueKobo ? Math.round((topService.revenueKobo / summary.revenueKobo) * 100) : 0;
+      const actions: string[] = [];
+      if (traffic.visitors > 0 && traffic.conversionPercent < 5) actions.push(`Turn storefront visitors into customers. Only ${traffic.conversionPercent}% of unique visitors booked — make the booking button and next step impossible to miss.`);
+      if (summary.salesCount > 0 && summary.expensesKobo === 0) actions.push('Record operating expenses before treating net profit as final. The current profit figure may be overstated.');
+      if (topService) actions.push(`Put ${topService.name} in your next WhatsApp status. It generated ${money(topService.revenueKobo)} — ${topShare}% of revenue.`);
+      if (summary.salesCount > 0) actions.push('Ask your three most recent customers for a review. Reviews are the cheapest way to turn the next visitor into a booking.');
+      const actionItems = actions.slice(0, 3);
+      const text = (value: string) => value.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 
-      // PAGE 1 — cover header and performance
+      // PAGE 1 — cover, performance and service mix
       doc.rect(0, 0, W, 154).fill(ink);
       doc.rect(0, 150, W, 4).fill(orange);
       try { doc.image(brandLogo, margin, 30, { height: 25 }); } catch { doc.fillColor(cream).font('Helvetica-Bold').fontSize(20).text('ojaly.', margin, 28); }
       doc.fillColor('#A8C0B4').font('Helvetica').fontSize(7.5).text('BUSINESS REPORT', margin, 63, { characterSpacing: 1.5 });
-      // business identity
       const logoSize = 58; const logoX = W - margin - logoSize; const logoY = 28;
       doc.roundedRect(logoX, logoY, logoSize, logoSize, 12).fill('#FFFFFF');
       if (businessLogo) {
         doc.save(); doc.roundedRect(logoX + 4, logoY + 4, logoSize - 8, logoSize - 8, 9).clip();
-        try { doc.image(businessLogo, logoX + 4, logoY + 4, { fit: [logoSize - 8, logoSize - 8], align: 'center', valign: 'center' }); } catch { /* fallback below */ }
+        try { doc.image(businessLogo, logoX + 4, logoY + 4, { fit: [logoSize - 8, logoSize - 8], align: 'center', valign: 'center' }); } catch { /* ignore */ }
         doc.restore();
       }
       if (!businessLogo) doc.fillColor(deep).font('Helvetica-Bold').fontSize(18).text(data.business.name.slice(0, 2).toUpperCase(), logoX, logoY + 20, { width: logoSize, align: 'center' });
       doc.fillColor('#FFFFFF').font('Helvetica-Bold').fontSize(18).text(data.business.name, margin, 96, { width: contentW, align: 'right', ellipsis: true });
       doc.fillColor('#A8C0B4').font('Helvetica').fontSize(8.5).text(data.rangeLabel, margin, 120, { width: contentW, align: 'right' });
 
-      // Executive summary
       const narrative = summary.salesCount
-        ? `${data.business.name} recorded ${summary.salesCount} completed sale${summary.salesCount === 1 ? '' : 's'} in ${data.rangeLabel}. Revenue reached ${money(summary.revenueKobo)} and the business retained ${money(summary.profitKobo)} after ${money(summary.expensesKobo)} in recorded expenses.`
-        : `${data.business.name} has no completed sales recorded for ${data.rangeLabel}. This report will update as soon as sales are recorded in Ojaly.`;
+        ? `${data.business.name} completed ${summary.salesCount} sale${summary.salesCount === 1 ? '' : 's'} in ${data.rangeLabel}, generating ${money(summary.revenueKobo)} in revenue and ${money(summary.profitKobo)} in net profit. This is the operating picture behind the business — not just a sales total.`
+        : `${data.business.name} has no completed sales recorded for ${data.rangeLabel}. This report is ready to update as soon as the first sale is recorded.`;
       doc.fillColor(orange).font('Helvetica-Bold').fontSize(7).text('EXECUTIVE SUMMARY', margin, 177, { characterSpacing: 1.2 });
-      doc.fillColor(ink).font('Helvetica-Bold').fontSize(17).text(summary.salesCount ? 'A clear view of the business.' : 'Waiting for the first sale.', margin, 194, { width: contentW });
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(17).text(summary.salesCount ? 'The business, in one clear view.' : 'Waiting for the first sale.', margin, 194, { width: contentW });
       doc.fillColor(muted).font('Helvetica').fontSize(9).text(narrative, margin, 221, { width: contentW, lineGap: 3 });
 
-      // KPI cards
       const cards = [
         ['REVENUE', money(summary.revenueKobo), ink],
         ['NET PROFIT', money(summary.profitKobo), summary.profitKobo >= 0 ? green : '#B42318'],
         ['EXPENSES', money(summary.expensesKobo), ink],
         ['COMPLETED SALES', String(summary.salesCount), ink],
       ];
-      const cardW = (contentW - 18) / 4; const cardY = 266;
+      const cardW = (contentW - 18) / 4; const cardY = 268;
       cards.forEach(([label, value, color], i) => {
         const x = margin + i * (cardW + 6);
-        doc.roundedRect(x, cardY, cardW, 78, 10).fill('#FFFFFF').lineWidth(0.6).strokeColor(line).stroke();
+        doc.roundedRect(x, cardY, cardW, 76, 10).fill('#FFFFFF').lineWidth(0.6).strokeColor(line).stroke();
         doc.fillColor(muted).font('Helvetica-Bold').fontSize(6.5).text(label, x + 12, cardY + 13, { characterSpacing: 0.8 });
         doc.fillColor(color).font('Helvetica-Bold').fontSize(cardW > 120 ? 16 : 13).text(value, x + 12, cardY + 33, { width: cardW - 24, ellipsis: true });
       });
 
-      // Revenue trend chart
+      // Revenue trend
       doc.fillColor(orange).font('Helvetica-Bold').fontSize(7).text('REVENUE TREND', margin, 370, { characterSpacing: 1.2 });
       doc.fillColor(muted).font('Helvetica').fontSize(8).text('Daily completed sales in this period', margin + 92, 370);
-      const chartTop = 392; const chartBottom = 486; const chartLeft = margin; const chartRight = W - margin; const chartW = chartRight - chartLeft;
-      doc.moveTo(chartLeft, chartBottom).lineTo(chartRight, chartBottom).lineWidth(0.7).strokeColor(line).stroke();
-      const dayMap = new Map<string, number>();
-      for (const sale of data.sales) {
-        const key = new Date(sale.soldAt).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
-        dayMap.set(key, (dayMap.get(key) || 0) + (sale.totalKobo || 0));
-      }
-      const days = [...dayMap.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-14);
-      const maxDay = Math.max(1, ...days.map(([, value]) => value));
-      if (days.length) {
-        const barSlot = chartW / days.length; const barW = Math.min(24, barSlot * 0.58);
-        days.forEach(([day, value], i) => {
-          const h = Math.max(3, (value / maxDay) * (chartBottom - chartTop - 12));
-          const x = chartLeft + i * barSlot + (barSlot - barW) / 2;
-          doc.roundedRect(x, chartBottom - h, barW, h, 3).fill(i === days.length - 1 ? orange : '#DDEBE2');
-          if (i === 0 || i === days.length - 1) doc.fillColor(muted).font('Helvetica').fontSize(6.5).text(new Date(`${day}T12:00:00`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }), x - 8, chartBottom + 6, { width: barW + 16, align: 'center' });
+      const chartTop = 392; const chartBottom = 485; const chartW = contentW;
+      doc.moveTo(margin, chartBottom).lineTo(W - margin, chartBottom).lineWidth(0.7).strokeColor(line).stroke();
+      const chartDays = [...days.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-14);
+      const maxDay = Math.max(1, ...chartDays.map(([, value]) => value));
+      if (chartDays.length) {
+        const slot = chartW / chartDays.length; const barW = Math.min(24, slot * 0.58);
+        chartDays.forEach(([day, value], i) => {
+          const h = Math.max(4, (value / maxDay) * (chartBottom - chartTop - 14));
+          const x = margin + i * slot + (slot - barW) / 2;
+          doc.roundedRect(x, chartBottom - h, barW, h, 3).fill(i === chartDays.length - 1 ? orange : '#DDEBE2');
+          if (i === 0 || i === chartDays.length - 1) doc.fillColor(muted).font('Helvetica').fontSize(6.5).text(new Date(`${day}T12:00:00`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }), x - 8, chartBottom + 6, { width: barW + 16, align: 'center' });
         });
-        doc.fillColor(ink).font('Helvetica-Bold').fontSize(8).text(`Peak day ${money(maxDay)}`, chartRight - 110, chartTop, { width: 110, align: 'right' });
+        doc.fillColor(ink).font('Helvetica-Bold').fontSize(8).text(`Peak day ${money(maxDay)}`, W - margin - 110, chartTop, { width: 110, align: 'right' });
       } else {
-        doc.fillColor(muted).font('Helvetica').fontSize(9).text('No completed sales in this period.', chartLeft + 12, chartTop + 28);
+        doc.fillColor(muted).font('Helvetica').fontSize(9).text('No completed sales in this period.', margin + 12, chartTop + 28);
       }
 
-      // Top services table
-      const tableY = 525;
-      doc.fillColor(ink).font('Helvetica-Bold').fontSize(12).text('Services that moved the business', margin, tableY);
-      doc.fillColor(muted).font('Helvetica').fontSize(7.5).text('BEST SELLERS BY UNITS', margin, tableY + 17, { characterSpacing: 0.8 });
-      doc.fillColor(muted).font('Helvetica-Bold').fontSize(7).text('SERVICE', margin, tableY + 32);
-      doc.text('UNITS', W - margin - 150, tableY + 32, { width: 55, align: 'right' });
-      doc.text('REVENUE', W - margin - 85, tableY + 32, { width: 85, align: 'right' });
-      doc.moveTo(margin, tableY + 44).lineTo(W - margin, tableY + 44).lineWidth(0.7).strokeColor(line).stroke();
-      let rowY = tableY + 54;
-      const services = data.bestSellers.slice(0, 5);
-      services.forEach((item) => {
-        doc.fillColor(ink).font('Helvetica').fontSize(9).text(item.name, margin, rowY, { width: contentW - 190, ellipsis: true });
-        doc.fillColor(muted).font('Helvetica').fontSize(8.5).text(String(item.quantity), W - margin - 150, rowY, { width: 55, align: 'right' });
-        doc.fillColor(ink).font('Helvetica-Bold').fontSize(8.5).text(money(item.revenueKobo), W - margin - 85, rowY, { width: 85, align: 'right' });
-        rowY += 22;
+      // Service mix with visual bars
+      const mixY = 520;
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(12).text('Where the money came from', margin, mixY);
+      doc.fillColor(muted).font('Helvetica').fontSize(7.5).text('SERVICE MIX BY REVENUE', margin, mixY + 17, { characterSpacing: 0.8 });
+      let mixRow = mixY + 34;
+      const maxServiceRevenue = Math.max(1, ...data.bestSellers.map((item) => item.revenueKobo));
+      data.bestSellers.slice(0, 5).forEach((item) => {
+        doc.fillColor(ink).font('Helvetica').fontSize(8.5).text(item.name, margin, mixRow, { width: 245, ellipsis: true });
+        doc.fillColor(muted).font('Helvetica').fontSize(7).text(`${item.quantity} sold`, margin + 255, mixRow + 1, { width: 60 });
+        doc.roundedRect(margin + 320, mixRow + 1, 125, 7, 3).fill('#EDE7DA');
+        doc.roundedRect(margin + 320, mixRow + 1, Math.max(4, (item.revenueKobo / maxServiceRevenue) * 125), 7, 3).fill(orange);
+        doc.fillColor(ink).font('Helvetica-Bold').fontSize(7.5).text(money(item.revenueKobo), W - margin - 90, mixRow, { width: 90, align: 'right' });
+        mixRow += 20;
       });
-      if (!services.length) doc.fillColor(muted).font('Helvetica').fontSize(8.5).text('No service sales recorded in this period.', margin, rowY);
-      doc.fillColor(muted).font('Helvetica').fontSize(6.8).text('Revenue is recognized from completed sales recorded in Ojaly. NGN amounts exclude no recorded expense unless stated.', margin, 735, { width: contentW });
+      if (!data.bestSellers.length) doc.fillColor(muted).font('Helvetica').fontSize(8.5).text('No service sales recorded in this period.', margin, mixRow);
+
+      // Fact strip
+      const factsY = 648;
+      doc.moveTo(margin, factsY).lineTo(W - margin, factsY).lineWidth(0.7).strokeColor(line).stroke();
+      const facts = [
+        ['AVERAGE SALE', money(avgSale)],
+        ['BEST SALES DAY', bestDay ? new Date(`${bestDay[0]}T12:00:00`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }) : '—'],
+        ['TOP SERVICE SHARE', `${topShare}%`],
+      ];
+      facts.forEach(([label, value], i) => {
+        const x = margin + i * (contentW / 3);
+        doc.fillColor(muted).font('Helvetica-Bold').fontSize(6.5).text(label, x, factsY + 12, { characterSpacing: 0.7 });
+        doc.fillColor(ink).font('Helvetica-Bold').fontSize(12).text(value, x, factsY + 27, { width: contentW / 3 - 10 });
+      });
+
+      doc.fillColor(muted).font('Helvetica').fontSize(6.5).text('Revenue is recognized from completed sales recorded in Ojaly. NGN amounts exclude no recorded expense unless stated.', margin, 735, { width: contentW });
       doc.moveTo(margin, 750).lineTo(W - margin, 750).lineWidth(0.7).strokeColor(line).stroke();
       doc.fillColor(muted).font('Helvetica').fontSize(6.5).text(`${data.business.name}  ·  ${data.rangeLabel}`, margin, 760);
       doc.text('Powered by Ojaly  ·  ojaly.org', margin, 760, { width: contentW, align: 'right' });
-      doc.fillColor('#A8C0B4').font('Helvetica').fontSize(6).text('01 / 02', margin, 772, { width: contentW, align: 'right' });
+      doc.fillColor('#A8C0B4').font('Helvetica').fontSize(6).text('01 / 03', margin, 772, { width: contentW, align: 'right' });
 
-      // PAGE 2 — sales ledger and operating detail
+      // PAGE 2 — storefront, customer pulse and decisions
       doc.addPage();
       doc.rect(0, 0, W, 52).fill(ink);
       doc.fillColor(cream).font('Helvetica-Bold').fontSize(13).text('ojaly.', margin, 18);
       doc.fillColor('#A8C0B4').font('Helvetica').fontSize(7).text('BUSINESS REPORT', W - margin - 120, 23, { width: 120, align: 'right' });
-      doc.fillColor(ink).font('Helvetica-Bold').fontSize(22).text('Sales ledger', margin, 78);
-      doc.fillColor(muted).font('Helvetica').fontSize(9).text(`Every completed sale in ${data.rangeLabel}.`, margin, 107);
-      doc.fillColor(muted).font('Helvetica-Bold').fontSize(7).text('DATE', margin, 133);
-      doc.text('CUSTOMER', margin + 50, 133);
-      doc.text('REFERENCE', W - margin - 160, 133, { width: 100, align: 'right' });
-      doc.text('AMOUNT', W - margin - 55, 133, { width: 55, align: 'right' });
-      doc.moveTo(margin, 145).lineTo(W - margin, 145).lineWidth(0.7).strokeColor(line).stroke();
-      let sy = 155;
-      const sales = data.sales.slice().sort((a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime()).slice(0, 12);
-      sales.forEach((sale) => {
-        doc.fillColor(muted).font('Helvetica').fontSize(7.5).text(new Date(sale.soldAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }), margin, sy, { width: 45 });
-        doc.fillColor(ink).font('Helvetica').fontSize(8).text(sale.customerName || 'Customer', margin + 50, sy, { width: 230, ellipsis: true });
-        doc.fillColor(muted).font('Helvetica').fontSize(7).text(sale.saleNumber || '—', W - margin - 160, sy, { width: 100, align: 'right' });
-        doc.fillColor(ink).font('Helvetica-Bold').fontSize(8).text(money(sale.totalKobo), W - margin - 55, sy, { width: 55, align: 'right' });
+      doc.fillColor(orange).font('Helvetica-Bold').fontSize(7).text('DIGITAL STOREFRONT', margin, 78, { characterSpacing: 1.2 });
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(22).text('The people behind the numbers.', margin, 95);
+      doc.fillColor(muted).font('Helvetica').fontSize(9).text('How many people found the business online — and how many became customers.', margin, 124, { width: contentW });
+
+      const trafficCards = [
+        ['UNIQUE VISITORS', traffic.visitors.toLocaleString()],
+        ['PAGE VISITS', traffic.pageViews.toLocaleString()],
+        ['STOREFRONT BOOKINGS', traffic.bookings.toLocaleString()],
+        ['CONVERSION', `${traffic.conversionPercent}%`],
+      ];
+      trafficCards.forEach(([label, value], i) => {
+        const w = (contentW - 18) / 4; const x = margin + i * (w + 6); const y = 158;
+        doc.roundedRect(x, y, w, 72, 10).fill(i === 3 ? '#E8D26A' : soft);
+        doc.fillColor(muted).font('Helvetica-Bold').fontSize(6.3).text(label, x + 11, y + 12, { characterSpacing: 0.5, width: w - 22 });
+        doc.fillColor(ink).font('Helvetica-Bold').fontSize(19).text(value, x + 11, y + 32, { width: w - 22 });
+      });
+
+      // Funnel visual
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(12).text('From visit to booking', margin, 258);
+      const funnel = [
+        ['Visitors', traffic.visitors, '#DDEBE2'],
+        ['Page visits', traffic.pageViews, '#B9DCC7'],
+        ['Bookings', traffic.bookings, orange],
+      ];
+      const maxFunnel = Math.max(1, ...funnel.map(([, value]) => Number(value)));
+      funnel.forEach(([label, value, color], i) => {
+        const y = 282 + i * 39;
+        doc.fillColor(muted).font('Helvetica').fontSize(8).text(String(label), margin, y + 4, { width: 75 });
+        doc.roundedRect(margin + 82, y, Math.max(8, (Number(value) / maxFunnel) * 310), 18, 5).fill(color as string);
+        doc.fillColor(ink).font('Helvetica-Bold').fontSize(8).text(String(value), margin + 400, y + 4);
+        if (i < 2) doc.fillColor(muted).font('Helvetica').fontSize(7).text('→', margin + 82 + Math.max(8, (Number(value) / maxFunnel) * 310) + 8, y + 5);
+      });
+      doc.fillColor(muted).font('Helvetica').fontSize(7.5).text(`${traffic.conversionPercent}% of unique visitors became a storefront booking.`, margin, 405);
+
+      // Sources and pages
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(9).text('Top traffic sources', margin, 440);
+      let sy = 460;
+      traffic.sources.slice(0, 4).forEach((source) => {
+        doc.fillColor(ink).font('Helvetica').fontSize(7.5).text(text(source.key), margin, sy, { width: 170, ellipsis: true });
+        doc.roundedRect(margin + 180, sy + 1, 100, 6, 3).fill('#EDE7DA');
+        doc.roundedRect(margin + 180, sy + 1, Math.max(3, (source.visits / Math.max(1, traffic.pageViews)) * 100), 6, 3).fill(orange);
+        doc.fillColor(muted).font('Helvetica').fontSize(7).text(`${source.visitors} visitors`, margin + 290, sy, { width: 80 });
         sy += 18;
       });
-      if (!sales.length) doc.fillColor(muted).font('Helvetica').fontSize(9).text('No completed sales recorded.', margin, sy);
+      if (!traffic.sources.length) doc.fillColor(muted).font('Helvetica').fontSize(7.5).text('No traffic sources recorded yet.', margin, sy);
 
-      // Expenses
-      const exY = Math.max(sy + 26, 390);
-      doc.fillColor(ink).font('Helvetica-Bold').fontSize(12).text('Recorded expenses', margin, exY);
-      doc.fillColor(muted).font('Helvetica').fontSize(7.5).text('COST OF RUNNING THE BUSINESS', margin, exY + 17, { characterSpacing: 0.8 });
-      let ey = exY + 34;
-      const expenses = data.expenses.slice(0, 8);
-      expenses.forEach((expense) => {
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(9).text('Most visited pages', W / 2 + 10, 440);
+      let py = 460;
+      traffic.pages.slice(0, 4).forEach((page) => {
+        doc.fillColor(muted).font('Helvetica').fontSize(7).text(page.key.replace(/^\/s\/[^/]+/, '') || '/', W / 2 + 10, py, { width: 170, ellipsis: true });
+        doc.fillColor(ink).font('Helvetica-Bold').fontSize(7).text(`${page.visitors}`, W - margin - 40, py, { width: 40, align: 'right' });
+        py += 18;
+      });
+      if (!traffic.pages.length) doc.fillColor(muted).font('Helvetica').fontSize(7.5).text('No page data yet.', W / 2 + 10, py);
+
+      // Action cards
+      doc.fillColor(orange).font('Helvetica-Bold').fontSize(7).text('WHAT TO DO NEXT', margin, 540, { characterSpacing: 1.2 });
+      const actionList = actionItems.length ? actionItems : ['Keep recording completed sales and expenses so this report becomes a stronger decision tool.'];
+      actionList.forEach((item, i) => {
+        const y = 558 + i * 46;
+        doc.roundedRect(margin, y, contentW, 38, 7).fill('#FFFFFF').lineWidth(0.6).strokeColor(line).stroke();
+        doc.roundedRect(margin, y, 4, 38, 2).fill(orange);
+        doc.fillColor(ink).font('Helvetica').fontSize(8).text(`${i + 1}. ${item}`, margin + 15, y + 11, { width: contentW - 28, height: 22, ellipsis: true });
+      });
+
+      doc.fillColor(muted).font('Helvetica').fontSize(6.5).text('Storefront traffic counts unique devices; bots and link-preview crawlers are excluded.', margin, 735, { width: contentW });
+      doc.moveTo(margin, 750).lineTo(W - margin, 750).lineWidth(0.7).strokeColor(line).stroke();
+      doc.fillColor(muted).font('Helvetica').fontSize(6.5).text(`${data.business.name}  ·  ${data.rangeLabel}`, margin, 760);
+      doc.text('Powered by Ojaly  ·  ojaly.org', margin, 760, { width: contentW, align: 'right' });
+      doc.fillColor('#A8C0B4').font('Helvetica').fontSize(6).text('02 / 03', margin, 772, { width: contentW, align: 'right' });
+
+      // PAGE 3 — sales ledger and operating costs
+      doc.addPage();
+      doc.rect(0, 0, W, 52).fill(ink);
+      doc.fillColor(cream).font('Helvetica-Bold').fontSize(13).text('ojaly.', margin, 18);
+      doc.fillColor('#A8C0B4').font('Helvetica').fontSize(7).text('BUSINESS REPORT', W - margin - 120, 23, { width: 120, align: 'right' });
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(22).text('Every sale, in the open.', margin, 78);
+      doc.fillColor(muted).font('Helvetica').fontSize(9).text(`Completed sales and recorded costs for ${data.rangeLabel}.`, margin, 107);
+      doc.fillColor(muted).font('Helvetica-Bold').fontSize(7).text('DATE', margin, 138);
+      doc.text('CUSTOMER', margin + 50, 138);
+      doc.text('REFERENCE', W - margin - 160, 138, { width: 100, align: 'right' });
+      doc.text('AMOUNT', W - margin - 55, 138, { width: 55, align: 'right' });
+      doc.moveTo(margin, 150).lineTo(W - margin, 150).lineWidth(0.7).strokeColor(line).stroke();
+      let rowY = 160;
+      const sales = data.sales.slice().sort((a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime()).slice(0, 15);
+      sales.forEach((sale) => {
+        doc.fillColor(muted).font('Helvetica').fontSize(7.5).text(new Date(sale.soldAt).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }), margin, rowY, { width: 45 });
+        doc.fillColor(ink).font('Helvetica').fontSize(8).text(sale.customerName || 'Customer', margin + 50, rowY, { width: 240, ellipsis: true });
+        doc.fillColor(muted).font('Helvetica').fontSize(7).text(sale.saleNumber || '—', W - margin - 160, rowY, { width: 100, align: 'right' });
+        doc.fillColor(ink).font('Helvetica-Bold').fontSize(8).text(money(sale.totalKobo), W - margin - 55, rowY, { width: 55, align: 'right' });
+        rowY += 18;
+      });
+      if (!sales.length) doc.fillColor(muted).font('Helvetica').fontSize(9).text('No completed sales recorded.', margin, rowY);
+
+      const expenseY = Math.max(rowY + 26, 480);
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(12).text('Operating costs', margin, expenseY);
+      doc.fillColor(muted).font('Helvetica').fontSize(7.5).text('RECORDED EXPENSES', margin, expenseY + 17);
+      let ey = expenseY + 34;
+      data.expenses.slice(0, 8).forEach((expense) => {
         doc.fillColor(muted).font('Helvetica').fontSize(7.5).text(new Date(expense.date).toLocaleDateString('en-NG', { day: 'numeric', month: 'short' }), margin, ey, { width: 45 });
         doc.fillColor(ink).font('Helvetica').fontSize(8).text(expense.notes || expense.category, margin + 50, ey, { width: 300, ellipsis: true });
         doc.fillColor(ink).font('Helvetica-Bold').fontSize(8).text(money(expense.amountKobo), W - margin - 60, ey, { width: 60, align: 'right' });
         ey += 18;
       });
-      if (!expenses.length) { doc.fillColor(muted).font('Helvetica').fontSize(8.5).text('No expenses recorded in this period.', margin, ey); ey += 18; }
-
-      // What this means
-      const insightY = Math.max(ey + 30, 590);
-      doc.fillColor(ink).font('Helvetica-Bold').fontSize(12).text('What this means', margin, insightY);
-      let iy = insightY + 24;
-      const insightLines = [
-        summary.salesCount ? `${summary.salesCount} completed sales generated ${money(summary.revenueKobo)}.` : 'No completed sales were recorded in this period.',
-        summary.profitKobo >= 0 ? `The business retained ${money(summary.profitKobo)} after expenses.` : `The business is ${money(Math.abs(summary.profitKobo))} below break-even.`,
-        data.bestSellers[0] ? `${data.bestSellers[0].name} is the top service by units sold.` : 'No best seller yet.',
-      ];
-      insightLines.forEach((line) => {
-        doc.circle(margin + 3, iy + 3, 2).fill(orange);
-        doc.fillColor(ink).font('Helvetica').fontSize(8.5).text(line, margin + 12, iy, { width: contentW - 12 });
-        iy += 17;
-      });
+      if (!data.expenses.length) doc.fillColor(muted).font('Helvetica').fontSize(8.5).text('No expenses recorded in this period.', margin, ey);
 
       doc.moveTo(margin, 750).lineTo(W - margin, 750).lineWidth(0.7).strokeColor(line).stroke();
       doc.fillColor(muted).font('Helvetica').fontSize(6.5).text('Prepared by Ojaly. Confidential business report.', margin, 760);
-      doc.text('02 / 02', W - margin - 40, 760, { width: 40, align: 'right' });
+      doc.text('03 / 03', W - margin - 40, 760, { width: 40, align: 'right' });
       doc.end();
     });
   }
@@ -585,16 +670,39 @@ export class ReportsService {
     return insights;
   }
 
+  private async trafficSummary(businessId: string, from: Date, to: Date) {
+    const [visits, bookings] = await Promise.all([
+      this.visits.find({ businessId, createdAt: { $gte: from, $lte: to } }).select('visitorId path source createdAt').lean().exec(),
+      this.bookingsModel.countDocuments({ businessId, source: 'storefront', createdAt: { $gte: from, $lte: to } }).exec(),
+    ]);
+    const visitors = new Set(visits.map((row) => row.visitorId));
+    const group = (field: 'source' | 'path') => {
+      const map = new Map<string, { visits: number; visitors: Set<string> }>();
+      for (const row of visits) {
+        const key = String(row[field] || (field === 'source' ? 'direct' : '/'));
+        const item = map.get(key) || { visits: 0, visitors: new Set<string>() };
+        item.visits += 1; item.visitors.add(row.visitorId); map.set(key, item);
+      }
+      return [...map.entries()].map(([key, value]) => ({ key, visits: value.visits, visitors: value.visitors.size })).sort((a, b) => b.visits - a.visits).slice(0, 5);
+    };
+    return {
+      visitors: visitors.size, pageViews: visits.length, bookings,
+      conversionPercent: visitors.size ? Math.round((bookings / visitors.size) * 1000) / 10 : 0,
+      sources: group('source'), pages: group('path'),
+    };
+  }
+
   private async exportData(businessId: string, query: ReportQueryDto) {
     const preset = (query.range || 'month') as DateRangePreset;
     const range = resolveDateRange(preset, query.from, query.to);
     const business = await this.businesses.findById(businessId).lean().exec();
     if (!business) throw new BadRequestException('Business not found.');
-    const [summary, sales, expenses, bestSellers] = await Promise.all([
+    const [summary, sales, expenses, bestSellers, traffic] = await Promise.all([
       this.periodTotals(businessId, range.from, range.to),
       this.sales.find({ businessId, soldAt: { $gte: range.from, $lte: range.to } }).sort({ soldAt: 1 }).lean().exec(),
       this.expenses.find({ businessId, date: { $gte: range.from, $lte: range.to } }).sort({ date: 1 }).lean().exec(),
       this.bestSellers(businessId, range.from, range.to),
+      this.trafficSummary(businessId, range.from, range.to),
     ]);
     return {
       business,
@@ -603,6 +711,7 @@ export class ReportsService {
       sales,
       expenses,
       bestSellers,
+      traffic,
       insights: [
         `Revenue: ${formatNaira(summary.revenueKobo)} from ${summary.salesCount} sale${summary.salesCount === 1 ? '' : 's'}.`,
         `Net profit: ${formatNaira(summary.profitKobo)} after ${formatNaira(summary.expensesKobo)} in expenses.`,

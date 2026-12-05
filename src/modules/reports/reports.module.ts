@@ -8,6 +8,8 @@ import { Product, ProductSchema } from '../products/product.schema';
 import { Debt, DebtSchema } from '../debts/debt.schema';
 import { Customer, CustomerSchema } from '../customers/customer.schema';
 import { Business, BusinessSchema } from '../businesses/business.schema';
+import { StorefrontVisit, StorefrontVisitSchema } from '../analytics/storefront-visit.schema';
+import { Booking, BookingSchema } from '../bookings/booking.schema';
 
 @Module({
   imports: [
@@ -18,6 +20,8 @@ import { Business, BusinessSchema } from '../businesses/business.schema';
       { name: Debt.name, schema: DebtSchema },
       { name: Customer.name, schema: CustomerSchema },
       { name: Business.name, schema: BusinessSchema },
+      { name: StorefrontVisit.name, schema: StorefrontVisitSchema },
+      { name: Booking.name, schema: BookingSchema },
     ]),
   ],
   controllers: [ReportsController],
