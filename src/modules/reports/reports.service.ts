@@ -278,7 +278,6 @@ export class ReportsService {
       doc.moveTo(39, 528).lineTo(W - 39, 528).lineWidth(0.7).strokeColor('#D8D0BF').stroke();
       doc.fillColor(muted).font('Helvetica').fontSize(8).text(`${business.name}  ·  ${data.range.label}`, 39, 538);
       doc.text('Powered by Ojaly  ·  ojaly.org', 39, 538, { width: W - 78, align: 'right' });
-      doc.fillColor('#A8C0B4').font('Helvetica').fontSize(7).text(`Generated ${new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}  ·  Confidential business report`, 39, 555);
       doc.end();
     });
   }
