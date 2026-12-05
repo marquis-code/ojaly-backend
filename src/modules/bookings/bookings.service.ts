@@ -189,8 +189,11 @@ export class BookingsService implements OnModuleInit {
     const range = resolveDateRange(preset, query.from, query.to);
     const bookings = await this.bookings.find({
       businessId,
-      startAt: { $gte: range.from, $lte: range.to },
-    }).select('status priceKobo amountPaidKobo source marketplaceCampus customerPhone serviceName startAt createdAt').sort({ startAt: 1 }).lean().exec();
+      $or: [
+        { startAt: { $gte: range.from, $lte: range.to } },
+        { status: 'completed', completedAt: { $gte: range.from, $lte: range.to } },
+      ],
+    }).select('status priceKobo amountPaidKobo source marketplaceCampus customerPhone serviceName startAt completedAt createdAt').sort({ startAt: 1 }).lean().exec();
 
     const paidWaitlist = await this.waitlistModel.find({
       businessId,
@@ -1297,7 +1300,7 @@ ${this.config.get('appUrl')}/booking/${booking.publicToken}`;
           paymentMethod: paid > 0 ? 'paystack' : 'cash',
           notes: `Service booking ${booking.bookingNumber}`,
           source: 'booking',
-          soldAt: booking.startAt,
+          soldAt: new Date(),
           createdBy: userId,
         }], { session });
         sale = createdSale;
