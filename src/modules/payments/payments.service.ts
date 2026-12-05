@@ -783,7 +783,7 @@ export class PaymentsService {
             await this.whatsapp.sendTextDirect(
               claimed.businessId,
               vendorPhone,
-              `💰 New paid booking\n\n${booking.customerName} paid ${formatNaira(claimed.amountKobo)} for ${booking.serviceName}.\n${when}\nRef: ${booking.bookingNumber}\n\nOpen: ${this.config.get('appUrl')}/app/bookings?date=${new Date(booking.startAt).toISOString().slice(0, 10)}`,
+              `💰 New paid booking · ${booking.bookingNumber}\n\n👤 ${booking.customerName}\n📞 ${booking.customerPhone}\n🧺 ${booking.serviceName}${booking.quantity > 1 ? ` × ${booking.quantity} ${booking.quantityLabel || 'units'}` : ''}\n📍 ${[booking.location, booking.roomNumber ? `Room ${booking.roomNumber.replace(/^room\s*/i, '')}` : ''].filter(Boolean).join(' · ') || 'No location given'}\n🗓 ${when}\n💳 Paid ${formatNaira(claimed.amountKobo)}\n${booking.notes ? `📝 ${booking.notes}\n` : ''}\nOpen: ${this.config.get('appUrl')}/app/bookings?date=${new Date(booking.startAt).toISOString().slice(0, 10)}`,
             ).catch(() => undefined);
           }
         }

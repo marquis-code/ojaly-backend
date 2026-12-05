@@ -199,6 +199,12 @@ export class BookingsService implements OnModuleInit {
       paidAt: { $gte: range.from, $lte: range.to },
     }).select('amountKobo refundedKobo').lean().exec();
     const waitlistKobo = paidWaitlist.reduce((sum, entry) => sum + Math.max(0, (entry.amountKobo || 0) - (entry.refundedKobo || 0)), 0);
+    const needsCompletion = await this.bookings.countDocuments({
+      businessId,
+      status: { $in: ['pending', 'confirmed'] },
+      paymentStatus: { $in: ['paid', 'deposit_paid'] },
+      endAt: { $lt: new Date() },
+    }).exec();
 
     const completed = bookings.filter((b) => b.status === 'completed');
     const pending = bookings.filter((b) => b.status === 'pending');
@@ -234,6 +240,7 @@ export class BookingsService implements OnModuleInit {
         collectedKobo: bookings.filter((b) => b.status !== 'cancelled').reduce((sum, b) => sum + (b.amountPaidKobo || 0), 0) + waitlistKobo,
         waitlistKobo,
         waitlistCount: paidWaitlist.length,
+        needsCompletionCount: needsCompletion,
         marketplaceBookings: marketplace.length,
         marketplaceRevenueKobo: marketplaceCompleted.reduce((sum, b) => sum + b.priceKobo, 0),
         repeatCustomers,
@@ -476,7 +483,7 @@ export class BookingsService implements OnModuleInit {
         businessId,
         type: 'booking',
         title: `New booking · ${created.bookingNumber}`,
-        message: `${created.customerName} booked ${created.serviceName} with ${created.providerName}.`,
+        message: `${created.customerName} · ${created.customerPhone} · ${created.serviceName}${created.quantity > 1 ? ` × ${created.quantity} ${created.quantityLabel || 'units'}` : ''} · ${[created.location, created.roomNumber ? `Room ${created.roomNumber.replace(/^room\s*/i, '')}` : ''].filter(Boolean).join(' · ') || 'No location'}\n${created.notes ? `Notes: ${created.notes}` : ''}`,
         tone: 'success',
         data: { bookingId: created._id.toString(), startAt: created.startAt.toISOString(), publicToken: created.publicToken },
       });
@@ -619,7 +626,7 @@ Thank you for choosing ${business.name}!`;
         await this.whatsapp.sendTextDirect(
           businessId,
           vendorTransferPhone,
-          `💰 Bank transfer verified\n\n${booking.customerName} paid ${formatNaira(booking.priceKobo)} for ${booking.serviceName}.\nRef: ${booking.bookingNumber}\n${when}`,
+          `💰 Bank transfer verified · ${booking.bookingNumber}\n\n👤 ${booking.customerName}\n📞 ${booking.customerPhone}\n🧺 ${booking.serviceName}${booking.quantity > 1 ? ` × ${booking.quantity} ${booking.quantityLabel || 'units'}` : ''}\n📍 ${[booking.location, booking.roomNumber ? `Room ${booking.roomNumber.replace(/^room\s*/i, '')}` : ''].filter(Boolean).join(' · ') || 'No location given'}\n🗓 ${when}\n💳 ${formatNaira(booking.priceKobo)}\n${booking.notes ? `📝 ${booking.notes}` : ''}`,
         ).catch(() => undefined);
       }
     } else {
@@ -951,7 +958,7 @@ ${this.config.get('appUrl')}/booking/${booking.publicToken}`;
       businessId,
       type: 'booking',
       title: `New booking · ${created.bookingNumber}`,
-      message: `${created.customerName} booked ${created.serviceName} with ${created.providerName} (Paid ${formatNaira(amountPaidKobo)}).`,
+      message: `${created.customerName} · ${created.customerPhone} · ${created.serviceName}${created.quantity > 1 ? ` × ${created.quantity} ${created.quantityLabel || 'units'}` : ''} · ${[created.location, created.roomNumber ? `Room ${created.roomNumber.replace(/^room\s*/i, '')}` : ''].filter(Boolean).join(' · ') || 'No location'} · Paid ${formatNaira(amountPaidKobo)}\n${created.notes ? `Notes: ${created.notes}` : ''}`,
       tone: 'success',
       data: { bookingId: created._id.toString(), startAt: created.startAt.toISOString(), publicToken: created.publicToken },
     }).catch(() => undefined);

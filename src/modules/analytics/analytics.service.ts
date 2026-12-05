@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { createHash } from 'crypto';
 import { Business, BusinessDocument } from '../businesses/business.schema';
+import { Booking, BookingDocument } from '../bookings/booking.schema';
 import { StorefrontVisit, StorefrontVisitDocument } from './storefront-visit.schema';
 import { TrackStorefrontVisitDto } from './analytics.dto';
 
@@ -14,6 +15,7 @@ export class AnalyticsService {
   constructor(
     @InjectModel(StorefrontVisit.name) private readonly visits: Model<StorefrontVisitDocument>,
     @InjectModel(Business.name) private readonly businesses: Model<BusinessDocument>,
+    @InjectModel(Booking.name) private readonly bookings: Model<BookingDocument>,
   ) {}
 
   async track(businessId: string, dto: TrackStorefrontVisitDto, userAgent: string, ip: string) {
@@ -38,9 +40,10 @@ export class AnalyticsService {
     const now = new Date();
     const from = this.startOfDay(new Date(now.getTime() - (days - 1) * 86400000));
     const previousFrom = new Date(from.getTime() - days * 86400000);
-    const [current, previous] = await Promise.all([
+    const [current, previous, bookingCount] = await Promise.all([
       this.visits.find({ businessId, createdAt: { $gte: from, $lte: now } }).select('visitorId path source createdAt').lean().exec(),
       this.visits.find({ businessId, createdAt: { $gte: previousFrom, $lt: from } }).select('visitorId createdAt').lean().exec(),
+      this.bookings.countDocuments({ businessId, createdAt: { $gte: from, $lte: now }, source: 'storefront' }).exec(),
     ]);
     const summarize = (rows: typeof current) => {
       const visitors = new Set(rows.map((row) => row.visitorId));
@@ -72,6 +75,8 @@ export class AnalyticsService {
       totals: {
         visitors: totals.visitors, visits: totals.visits,
         todayVisitors: new Set(todayRows.map((row) => row.visitorId)).size, todayVisits: todayRows.length,
+        bookings: bookingCount,
+        conversionPercent: totals.visitors ? Math.round((bookingCount / totals.visitors) * 1000) / 10 : 0,
       },
       comparison: { visitorsPercent: percent(totals.visitors, prior.visitors), visitsPercent: percent(totals.visits, prior.visits) },
       daily, sources: group('source'), pages: group('path'),
