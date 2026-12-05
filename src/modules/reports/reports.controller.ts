@@ -29,6 +29,16 @@ export class ReportsController {
   }
 
   @RawResponse()
+  @Get('export/card-pdf')
+  @Permissions(PERMISSIONS.REPORTS_READ)
+  async cardPdf(@CurrentBusiness() businessId: string, @Query() query: ReportQueryDto, @Res() res: Response) {
+    const buffer = await this.reports.exportCardPdf(businessId, query);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="ojaly-report-card-${new Date().toISOString().slice(0, 10)}.pdf"`);
+    res.send(buffer);
+  }
+
+  @RawResponse()
   @Get('export/pdf')
   @Permissions(PERMISSIONS.REPORTS_READ)
   async pdf(@CurrentBusiness() businessId: string, @Query() query: ReportQueryDto, @Res() res: Response) {

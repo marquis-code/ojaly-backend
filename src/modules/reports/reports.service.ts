@@ -220,6 +220,56 @@ export class ReportsService {
     });
   }
 
+  async exportCardPdf(businessId: string, query: ReportQueryDto): Promise<Buffer> {
+    const data = await this.dashboard(businessId, query);
+    const business = await this.businesses.findById(businessId).lean().exec();
+    if (!business) throw new BadRequestException('Business not found.');
+    return new Promise((resolve, reject) => {
+      const doc = new PDFDocument({ size: 'A4', layout: 'landscape', margin: 36 });
+      const chunks: Buffer[] = [];
+      doc.on('data', (c: Buffer) => chunks.push(c));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+      const ink = '#06231A'; const orange = '#FF5A1F'; const cream = '#F4F1E8'; const muted = '#5F6B64'; const card = '#FFFFFF';
+      const W = doc.page.width; const H = doc.page.height;
+      doc.rect(0, 0, W, H).fill(cream);
+      doc.roundedRect(22, 22, W - 44, H - 44, 16).lineWidth(2).strokeColor(ink).stroke();
+      doc.circle(W - 120, 78, 96).fill('#E8D26A');
+      doc.fillColor(orange).roundedRect(39, 39, 13, 13, 3).fill();
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(18).text('ojaly', 58, 36);
+      doc.fillColor(muted).font('Helvetica').fontSize(7.5).text('OJALY BUSINESS REPORT', 39, 65, { characterSpacing: 1.2 });
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(30).text(business.name, 39, 88, { width: 580, ellipsis: true });
+      doc.fillColor(muted).font('Helvetica').fontSize(10).text(`${data.range.label}  ·  ${data.range.human}`, 39, 130);
+      const summary = data.summary;
+      const metrics = [
+        ['REVENUE', formatNaira(summary.revenueKobo)],
+        ['REAL PROFIT', formatNaira(summary.profitKobo)],
+        ['SALES', String(summary.salesCount)],
+        ['MARGIN', `${summary.profitMargin}%`],
+      ];
+      metrics.forEach(([label, value], i) => {
+        const w = (W - 78 - 18) / 4; const x = 39 + i * (w + 6); const y = 170;
+        doc.roundedRect(x, y, w, 74, 10).fill(card);
+        doc.fillColor(muted).font('Helvetica-Bold').fontSize(7).text(label, x + 14, y + 13, { characterSpacing: 0.7 });
+        doc.fillColor(i === 1 ? '#0B6B45' : ink).font('Helvetica-Bold').fontSize(20).text(value, x + 14, y + 33, { width: w - 28, ellipsis: true });
+      });
+      const best = data.bestSellers?.[0];
+      doc.roundedRect(39, 267, W - 240, 92, 10).fill(card);
+      doc.fillColor(muted).font('Helvetica-Bold').fontSize(7).text('BEST SELLER', 53, 282, { characterSpacing: 0.7 });
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(14).text(best?.name || 'No sale in this period', 53, 301, { width: W - 290, ellipsis: true });
+      if (best) doc.fillColor(muted).font('Helvetica').fontSize(9).text(`${best.quantity} sold  ·  ${formatNaira(best.revenueKobo)}`, 53, 324);
+      doc.roundedRect(W - 186, 267, 147, 92, 10).fill('#E8D26A');
+      doc.fillColor(muted).font('Helvetica-Bold').fontSize(7).text('MONEY OWED', W - 172, 282, { characterSpacing: 0.7 });
+      doc.fillColor(ink).font('Helvetica-Bold').fontSize(18).text(formatNaira(data.debts?.outstandingKobo || 0), W - 172, 303, { width: 118 });
+      doc.fillColor(muted).font('Helvetica').fontSize(8).text(`${data.debts?.count || 0} customers`, W - 172, 330);
+      doc.moveTo(39, 385).lineTo(W - 39, 385).lineWidth(0.7).strokeColor('#D8D0BF').stroke();
+      doc.fillColor(muted).font('Helvetica').fontSize(8).text(`${business.name}  ·  ${data.range.label}`, 39, 400);
+      doc.text('Powered by Ojaly  ·  ojaly.org', 39, 400, { width: W - 78, align: 'right' });
+      doc.fillColor('#A8C0B4').font('Helvetica').fontSize(7).text(`Generated ${new Date().toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}  ·  Confidential business report`, 39, 424);
+      doc.end();
+    });
+  }
+
   private async periodTotals(businessId: string, from: Date, to: Date): Promise<PeriodTotals> {
     const [sales, expenses] = await Promise.all([
       this.sales.aggregate([
