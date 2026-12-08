@@ -60,6 +60,7 @@ export class ProvidersService {
       weeklySchedule: this.cleanSchedule(dto.weeklySchedule),
       timeOff: this.cleanTimeOff(dto.timeOff),
       isBookable: dto.isBookable ?? true,
+      isActive: dto.isActive ?? true,
       sortOrder: dto.sortOrder ?? 0,
       salaryEnabled: dto.salaryEnabled ?? false,
       payFrequency: dto.payFrequency || 'monthly',

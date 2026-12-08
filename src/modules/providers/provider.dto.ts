@@ -125,6 +125,11 @@ export class CreateProviderDto {
   isBookable?: boolean;
 
   @ApiPropertyOptional()
+  @IsBoolean()
+  @IsOptional()
+  isActive?: boolean;
+
+  @ApiPropertyOptional()
   @IsInt()
   @Min(0)
   @Max(100)
