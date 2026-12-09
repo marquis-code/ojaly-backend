@@ -3,6 +3,7 @@ import { Cron } from '@nestjs/schedule';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Booking, BookingDocument } from '../bookings/booking.schema';
+import { isValidLocalDate } from '../bookings/booking.utils';
 import { Provider, ProviderDocument } from '../providers/provider.schema';
 import { PaystackService } from '../payments/paystack.service';
 import { PayrollFrequency, PayrollItem, PayrollRun, PayrollRunDocument } from './payroll.schema';
@@ -222,20 +223,22 @@ export class PayrollService {
   }
 
   private range(frequency: PayrollFrequency, input: string) {
-    if (frequency === 'daily') {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(input)) throw new BadRequestException('Choose a valid day.');
+    if (frequency === 'daily' || (frequency === 'per_service' && /^\d{4}-\d{2}-\d{2}$/.test(input))) {
+      if (!isValidLocalDate(input)) throw new BadRequestException('Choose a valid day.');
       const start = new Date(`${input}T00:00:00+01:00`);
       return { key: input, start, end: new Date(start.getTime() + DAY) };
     }
     if (frequency === 'weekly') {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(input)) throw new BadRequestException('Choose a day inside the week.');
+      if (!isValidLocalDate(input)) throw new BadRequestException('Choose a day inside the week.');
       const seed = new Date(`${input}T12:00:00+01:00`);
       const day = seed.getDay();
       const monday = new Date(seed); monday.setDate(seed.getDate() - ((day + 6) % 7)); monday.setHours(0, 0, 0, 0);
       const start = new Date(`${monday.toISOString().slice(0, 10)}T00:00:00+01:00`);
       return { key: `week-${monday.toISOString().slice(0, 10)}`, start, end: new Date(start.getTime() + 7 * DAY) };
     }
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input)) throw new BadRequestException('Choose a valid month.');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(input)) {
+      throw new BadRequestException(frequency === 'per_service' ? 'Choose a valid day or month.' : 'Choose a valid month.');
+    }
     const start = new Date(`${input}-01T00:00:00+01:00`);
     const [year, month] = input.split('-').map(Number);
     const next = month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, '0')}`;
